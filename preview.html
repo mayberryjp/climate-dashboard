@@ -36,6 +36,7 @@
         "sensor.gym_temperature": reading("19.4", "°C", 6),
         "sensor.gym_humidity": reading("49", "%", 6),
         "sensor.gym_pm25": reading("5.0", "µg/m³", 6),
+        "sensor.extra_temperature": reading("20.5", "°C", 5),
       };
       const hass = {
         states,
@@ -63,11 +64,12 @@
       set("climate-overview-card", {
         title: "Office Climate",
         sensors: [
-          { name: "Outside", entity: "sensor.outside_temperature", humidity_entity: "sensor.outside_humidity", history: false },
+          { name: "Outside", entity: "sensor.outside_temperature", humidity_entity: "sensor.outside_humidity" },
           { name: "Office", entity: "sensor.office_temperature", humidity_entity: "sensor.office_humidity", pm25_entity: "sensor.office_pm25" },
-          { name: "Workshop", entity: "sensor.workshop_temperature", humidity_entity: "sensor.workshop_humidity", pm25_entity: "sensor.workshop_pm25", history: false },
+          { name: "Workshop", entity: "sensor.workshop_temperature", humidity_entity: "sensor.workshop_humidity", pm25_entity: "sensor.workshop_pm25" },
           { name: "Server closet", entity: "sensor.server_temperature", humidity_entity: "sensor.server_humidity", pm25_entity: "sensor.server_pm25" },
-          { name: "Gym", entity: "sensor.gym_temperature", humidity_entity: "sensor.gym_humidity", pm25_entity: "sensor.gym_pm25", history: false },
+          { name: "Gym", entity: "sensor.gym_temperature", humidity_entity: "sensor.gym_humidity", pm25_entity: "sensor.gym_pm25" },
+          { name: "Additional temperature", entity: "sensor.extra_temperature" },
         ],
       });
     });
