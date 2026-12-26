@@ -22,10 +22,20 @@
       const now = Date.now();
       const reading = (value, unit, minutesAgo) => ({ state: String(value), attributes: { unit_of_measurement: unit }, last_updated: new Date(now - minutesAgo * 60000).toISOString() });
       const states = {
-        "sensor.barn_temperature": reading("20.0", "°C", 1500),
-        "sensor.station_temperature": reading("4.9", "°C", 1500),
-        "sensor.greenhouse_ground": reading("14.4", "°C", 2),
-        "sensor.greenhouse_ceiling": reading("18.6", "°C", 10),
+        "sensor.outside_temperature": reading("4.9", "°C", 3),
+        "sensor.outside_humidity": reading("78", "%", 3),
+        "sensor.office_temperature": reading("21.2", "°C", 2),
+        "sensor.office_humidity": reading("46", "%", 2),
+        "sensor.office_pm25": reading("4.0", "µg/m³", 2),
+        "sensor.workshop_temperature": reading("18.6", "°C", 4),
+        "sensor.workshop_humidity": reading("52", "%", 4),
+        "sensor.workshop_pm25": reading("8.0", "µg/m³", 4),
+        "sensor.server_temperature": reading("24.1", "°C", 3),
+        "sensor.server_humidity": reading("41", "%", 3),
+        "sensor.server_pm25": reading("2.0", "µg/m³", 3),
+        "sensor.gym_temperature": reading("19.4", "°C", 6),
+        "sensor.gym_humidity": reading("49", "%", 6),
+        "sensor.gym_pm25": reading("5.0", "µg/m³", 6),
       };
       const hass = {
         states,
@@ -36,7 +46,7 @@
             const sample = (index) => {
               const day = index / 96;
               const daylight = Math.sin((day % 1) * Math.PI * 2 - Math.PI * 0.45);
-              return daylight * (id === "sensor.greenhouse_ground" ? 3.2 : 5.2)
+              return daylight * (id === "sensor.server_temperature" ? 2 : 3.2)
                 + 1.8 * Math.sin(day * 0.9) + 0.8 * Math.sin(day * 2.3) + 0.7 * Math.sin(index / 14);
             };
             const value = Number(states[id].state) + sample(i) - sample(672);
@@ -51,12 +61,13 @@
         card.hass = hass;
       };
       set("climate-overview-card", {
-        title: "Temperatures",
+        title: "Office Climate",
         sensors: [
-          { name: "Outside", entity: "sensor.station_temperature", history: false },
-          { name: "Greenhouse ground", entity: "sensor.greenhouse_ground" },
-          { name: "Greenhouse ceiling", entity: "sensor.greenhouse_ceiling" },
-          { name: "Barn", entity: "sensor.barn_temperature", history: false },
+          { name: "Outside", entity: "sensor.outside_temperature", humidity_entity: "sensor.outside_humidity", history: false },
+          { name: "Office", entity: "sensor.office_temperature", humidity_entity: "sensor.office_humidity", pm25_entity: "sensor.office_pm25" },
+          { name: "Workshop", entity: "sensor.workshop_temperature", humidity_entity: "sensor.workshop_humidity", pm25_entity: "sensor.workshop_pm25", history: false },
+          { name: "Server closet", entity: "sensor.server_temperature", humidity_entity: "sensor.server_humidity", pm25_entity: "sensor.server_pm25" },
+          { name: "Gym", entity: "sensor.gym_temperature", humidity_entity: "sensor.gym_humidity", pm25_entity: "sensor.gym_pm25", history: false },
         ],
       });
     });

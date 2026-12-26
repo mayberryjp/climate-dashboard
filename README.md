@@ -2,7 +2,7 @@
 
 A mock climate dashboard for Home Assistant. Open `preview.html` in a browser to see it with sample data.
 
-- `climate-overview-card`: configurable temperature scale and seven-day history for any site.
+- `climate-overview-card`: configurable temperature scale, optional humidity and PM2.5, and seven-day temperature history for any site.
 - `greenhouse-card`: combined temperature scale and seven-day ceiling/ground temperature chart.
 - `temperature-scale-card`: several locations on one temperature scale.
 - `climate-card`: reusable site card with a 24-hour temperature trend and optional second temperature, humidity, PM2.5, rain, freshness and alert.
@@ -15,7 +15,7 @@ A mock climate dashboard for Home Assistant. Open `preview.html` in a browser to
 
 ### Climate overview
 
-Configure any number of temperature sensors, with names that suit your site. All sensors appear in the scale and the seven-day history by default; set `history: false` to exclude a sensor from the chart. The scale adjusts to current temperatures unless you set `min` and `max` in °C.
+Configure any number of temperature sensors, with names that suit your site. Each sensor can optionally include `humidity_entity` and `pm25_entity`; unavailable readings show as "—". All temperatures appear in the scale and seven-day history by default; set `history: false` to exclude a sensor from the chart. The scale adjusts to current temperatures unless you set `min` and `max` in °C.
 
 ```yaml
 type: custom:climate-overview-card
@@ -26,6 +26,8 @@ sensors:
     history: false
   - name: Room 1
     entity: sensor.YOUR_FIRST_TEMPERATURE
+    humidity_entity: sensor.YOUR_FIRST_HUMIDITY
+    pm25_entity: sensor.YOUR_FIRST_PM25
   - name: Room 2
     entity: sensor.YOUR_SECOND_TEMPERATURE
 ```
@@ -38,6 +40,7 @@ title: Temperatures
 sensors:
   - name: Outside
     entity: sensor.mayberryfarmvegetablegarden_temperature_2
+    humidity_entity: sensor.mayberryfarmvegetablegarden_humidity_2
     history: false
   - name: Greenhouse ground
     entity: sensor.greenhouse_temperate_low_sonoff
@@ -45,7 +48,36 @@ sensors:
     entity: sensor.greenhouse_temperature_high_sonoff
   - name: Barn
     entity: sensor.ikea_of_sweden_vindstyrka_temperature
+    humidity_entity: sensor.ikea_of_sweden_vindstyrka_humidity
+    pm25_entity: sensor.ikea_of_sweden_vindstyrka_pm2_5
     history: false
+```
+
+For the office:
+
+```yaml
+type: custom:climate-overview-card
+title: Office Climate
+sensors:
+  - name: Outside
+    entity: sensor.mayberryfarmmakerspace_temperature
+    humidity_entity: sensor.mayberryfarmmakerspace_humidity
+  - name: Office
+    entity: sensor.desk_temperature_temperature
+    humidity_entity: sensor.desk_temperature_humidity
+    pm25_entity: sensor.desk_temperature_pm2_5
+  - name: Workshop
+    entity: sensor.workshop_temperature_temperature
+    humidity_entity: sensor.workshop_temperature_humidity
+    pm25_entity: sensor.workshop_temperature_pm2_5
+  - name: Server closet
+    entity: sensor.servercloset_temperature_temperature
+    humidity_entity: sensor.servercloset_temperature_humidity
+    pm25_entity: sensor.servercloset_temperature_pm2_5
+  - name: Gym
+    entity: sensor.gym_temperature_temperature
+    humidity_entity: sensor.gym_temperature_humidity
+    pm25_entity: sensor.gym_temperature_pm2_5
 ```
 
 ### Other cards

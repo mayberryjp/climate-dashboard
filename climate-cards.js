@@ -158,6 +158,9 @@
         if (!sensor || typeof sensor !== "object") throw new Error("Each sensor must have a name and entity");
         requireStrings(sensor, ["name", "entity"]);
         if (sensor.history !== undefined && typeof sensor.history !== "boolean") throw new Error("sensor history must be true or false");
+        for (const key of ["humidity_entity", "pm25_entity"]) {
+          if (sensor[key] !== undefined) requireStrings(sensor, [key]);
+        }
       });
       for (const key of ["min", "max"]) {
         if (config[key] !== undefined && !Number.isFinite(config[key])) throw new Error(`${key} must be a number`);
@@ -170,6 +173,10 @@
       this._fetchedAt = 0;
       this._units = {};
       super.setConfig(config);
+    }
+
+    _entityIds() {
+      return this._config.sensors.flatMap((sensor) => [sensor.entity, sensor.humidity_entity, sensor.pm25_entity].filter(Boolean));
     }
 
     set hass(hass) {
@@ -225,7 +232,19 @@
 
     _style() {
       return `${super._style()}
-        .ends { display:grid; grid-template-columns:110.5px minmax(0, 1fr) 46.8px; gap:10px; margin:0 14px; padding-bottom:18px; }
+        .table { --columns:minmax(0, 110.5px) minmax(0, 1fr) 46.8px; }
+        .table.has-humidity { --columns:minmax(65px, 1fr) minmax(40px, 1.15fr) 41.6px 58.5px; }
+        .table.has-pm25 { --columns:minmax(65px, 1fr) minmax(40px, 1.15fr) 41.6px 67.6px; }
+        .table.has-humidity.has-pm25 { --columns:minmax(65px, 1fr) minmax(36px, 1.15fr) 41.6px 58.5px 67.6px; }
+        .columns, .row, .ends { display:grid; grid-template-columns:var(--columns); gap:8px; }
+        .columns { align-items:end; margin:12px 14px 0; padding-bottom:8px; color:var(--muted); font-size:10px; }
+        .columns .temperature-heading { grid-column:span 2; }
+        .columns .metric-heading { text-align:right; }
+        .rows { padding:0 14px; }
+        .row { padding:11px 0; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+        .metric { min-width:0; text-align:right; overflow-wrap:anywhere; font-size:12px; }
+        .metric-unit { color:var(--muted); font-size:10px; }
+        .ends { margin:0 14px; padding:2px 0 18px; }
         .ends span { grid-area:1 / 2; }
         .ends span:last-child { justify-self:end; }
         .history { margin:0 14px 14px; padding:16px 16px 14px; border:1px solid var(--line); border-radius:12px; }
@@ -246,16 +265,31 @@
         .x-axis { display:flex; justify-content:space-between; margin-left:35px; padding-top:7px; }
         .message { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted); font-size:12px; text-align:center; }
         [hidden] { display:none !important; }
-        @container (max-width: 340px) {
-          .row { grid-template-columns:minmax(0, 7em) minmax(0, 1fr) 3.4em; gap:6px; }
-          .ends { grid-template-columns:minmax(0, 91px) minmax(0, 1fr) 44.2px; gap:6px; }
+        @container (max-width: 390px) {
+          .table.has-humidity { --columns:minmax(60px, 1fr) minmax(26px, 1fr) 39px 45.5px; }
+          .table.has-pm25 { --columns:minmax(60px, 1fr) minmax(26px, 1fr) 39px 55.9px; }
+          .table.has-humidity.has-pm25 { --columns:minmax(60px, 1fr) minmax(26px, 1fr) 39px 45.5px 55.9px; }
+          .columns, .row, .ends { gap:4px; }
+          .name { white-space:normal; overflow-wrap:anywhere; }
+          .metric { font-size:11px; }
+          .metric-unit { font-size:9px; }
+          .table.has-humidity .ends, .table.has-pm25 .ends { display:flex; justify-content:flex-start; gap:0; }
+          .table.has-humidity .ends::before, .table.has-pm25 .ends::before { content:"Scale"; margin-right:4px; }
+          .table.has-humidity #low::after, .table.has-pm25 #low::after { content:" – "; white-space:pre; }
           .history { padding:14px 10px 12px; }
         }
       `;
     }
 
     _template() {
-      return `${super._template()}
+      return `<div class="header"><h2></h2><div class="note"></div></div>
+        <div class="table">
+          <div class="columns" hidden>
+            <span>Location</span><span class="temperature-heading">Temperature</span>
+            <span class="metric-heading humidity-heading">Humidity</span><span class="metric-heading pm25-heading">PM2.5</span>
+          </div>
+          <div class="rows"></div><div class="ends"><span id="low"></span><span id="high"></span></div>
+        </div>
         <section class="history" aria-label="Temperature history">
           <div class="history-header"><span class="history-title">Temperature history</span><span class="history-period">Last 7 days</span></div>
           <div class="legend"></div>
@@ -265,6 +299,42 @@
 
     _render() {
       super._render();
+      const hasHumidity = this._config.sensors.some((sensor) => sensor.humidity_entity);
+      const hasPm25 = this._config.sensors.some((sensor) => sensor.pm25_entity);
+      const table = this.shadowRoot.querySelector(".table");
+      table.classList.toggle("has-humidity", hasHumidity);
+      table.classList.toggle("has-pm25", hasPm25);
+      this.shadowRoot.querySelector(".columns").hidden = !hasHumidity && !hasPm25;
+      this.shadowRoot.querySelector(".humidity-heading").hidden = !hasHumidity;
+      this.shadowRoot.querySelector(".pm25-heading").hidden = !hasPm25;
+      const rows = this.shadowRoot.querySelector(".rows");
+      this._config.sensors.forEach((sensor, i) => {
+        const row = rows.children[i];
+        row.querySelector(".name").title = sensor.name;
+        for (const [key, label, entity, visible] of [
+          ["humidity", "Humidity", sensor.humidity_entity, hasHumidity],
+          ["pm25", "PM2.5", sensor.pm25_entity, hasPm25],
+        ]) {
+          let item = row.querySelector(`.${key}`);
+          if (!item) {
+            item = document.createElement("span");
+            item.className = `metric ${key}`;
+            row.append(item);
+          }
+          item.hidden = !visible;
+          const reading = entity ? readValue(this._hass, entity) : null;
+          const text = reading ? `${reading.text}${reading.unit === "%" ? "%" : reading.unit ? ` ${reading.unit}` : ""}` : "—";
+          item.replaceChildren(document.createTextNode(reading ? reading.text : "—"));
+          if (reading?.unit) {
+            const unit = document.createElement("span");
+            unit.className = "metric-unit";
+            unit.textContent = `${reading.unit === "%" ? "" : " "}${reading.unit}`;
+            item.append(unit);
+          }
+          item.title = entity ? `${label}: ${text}` : `${label}: Not configured`;
+          item.setAttribute("aria-label", item.title);
+        }
+      });
       const sensors = this._historySensors();
       const section = this.shadowRoot.querySelector(".history");
       section.hidden = !sensors.length;
