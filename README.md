@@ -9,9 +9,22 @@ A mock climate dashboard for Home Assistant. Open `preview.html` in a browser to
 
 ## Install
 
+### HACS
+
+1. In HACS, open the three-dot menu and select **Custom repositories**.
+2. Add `https://github.com/mayberryjp/climate-dashboard` with type **Dashboard**.
+3. Find **Climate cards** in HACS and select **Download**.
+4. HACS normally adds the resource automatically. If it is missing, add `/hacsfiles/climate-dashboard/climate-cards.js` as a **JavaScript Module** under **Settings → Dashboards → Resources**.
+5. Remove any older jsDelivr or `/local/` resource for these cards to avoid loading the same script twice, then reload the dashboard.
+
+After an update, use HACS to download or redownload the new version and reload the dashboard. **Update information** alone does not download the files.
+
+### Manual
+
 1. Copy `climate-cards.js` to `/config/www/` in Home Assistant.
 2. Go to **Settings → Dashboards → Resources** and add `/local/climate-cards.js` as a **JavaScript module**.
-3. Add each card as a **Manual** card. Replace the entity IDs with yours, from **Developer Tools → States**.
+
+After either installation, add a **Manual** card using one of the configurations below. Replace the entity IDs with yours, from **Developer Tools → States**.
 
 ### Climate overview
 
@@ -23,7 +36,6 @@ title: Temperatures
 sensors:
   - name: Outdoors
     entity: sensor.YOUR_OUTDOOR_TEMPERATURE
-    history: false
   - name: Room 1
     entity: sensor.YOUR_FIRST_TEMPERATURE
     humidity_entity: sensor.YOUR_FIRST_HUMIDITY
@@ -41,7 +53,6 @@ sensors:
   - name: Outside
     entity: sensor.mayberryfarmvegetablegarden_temperature_2
     humidity_entity: sensor.mayberryfarmvegetablegarden_humidity_2
-    history: false
   - name: Greenhouse ground
     entity: sensor.greenhouse_temperate_low_sonoff
   - name: Greenhouse ceiling
@@ -50,7 +61,8 @@ sensors:
     entity: sensor.ikea_of_sweden_vindstyrka_temperature
     humidity_entity: sensor.ikea_of_sweden_vindstyrka_humidity
     pm25_entity: sensor.ikea_of_sweden_vindstyrka_pm2_5
-    history: false
+  - name: Additional temperature
+    entity: sensor.temperature
 ```
 
 For the office:
@@ -78,7 +90,11 @@ sensors:
     entity: sensor.gym_temperature_temperature
     humidity_entity: sensor.gym_temperature_humidity
     pm25_entity: sensor.gym_temperature_pm2_5
+  - name: Additional temperature
+    entity: sensor.temperature
 ```
+
+`sensor.temperature` appeared in the original site configurations without a descriptive name. Rename or remove that entry if it does not represent a separate temperature sensor at the site.
 
 ### Other cards
 
