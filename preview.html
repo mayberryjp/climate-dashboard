@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Climate dashboard preview</title>
+  <style>
+    body { --ha-card-background:#1c1c1c; --primary-text-color:#e1e1e1; --secondary-text-color:#a5a5a5; --divider-color:#353535; margin:0; padding:16px; background:#111; color:#e1e1e1; font:14px Roboto, system-ui, sans-serif; }
+    p, main { max-width:520px; margin:0 auto 10px; }
+    p { color:#a5a5a5; }
+    main { display:grid; grid-template-columns:minmax(0, 520px); gap:8px; }
+    greenhouse-card { display:block; height:430px; }
+  </style>
+  <script src="climate-cards.js" defer></script>
+</head>
+<body>
+  <p>Sample dashboard with mock data, not connected to Home Assistant</p>
+  <main>
+    <greenhouse-card></greenhouse-card>
+  </main>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const now = Date.now();
+      const reading = (value, unit, minutesAgo) => ({ state: String(value), attributes: { unit_of_measurement: unit }, last_updated: new Date(now - minutesAgo * 60000).toISOString() });
+      const states = {
+        "sensor.barn_temperature": reading("20.0", "°C", 1500),
+        "sensor.barn_humidity": reading("46.0", "%", 1500),
+        "sensor.barn_pm25": reading("0.0", "µg/m³", 1500),
+        "binary_sensor.barn_alert": { state: "on", attributes: {} },
+        "sensor.station_temperature": reading("4.9", "°C", 1500),
+        "sensor.station_humidity": reading("78", "%", 1500),
+        "sensor.station_rain": reading("0", "mm", 1500),
+        "sensor.greenhouse_ground": reading("14.4", "°C", 2),
+        "sensor.greenhouse_ceiling": reading("18.6", "°C", 10),
+      };
+      // Invented daily temperature swing that ends at the current reading.
+      const swing = { "sensor.barn_temperature": 2, "sensor.station_temperature": 5 };
+      const wave = (time) => Math.cos((new Date(time).getHours() + new Date(time).getMinutes() / 60 - 14) / 24 * 2 * Math.PI);
+      const hass = {
+        states,
+        callWS: async ({ entity_ids: ids }) => Object.fromEntries(ids.map((id) => [
+          id,
+          id === "sensor.greenhouse_ground" || id === "sensor.greenhouse_ceiling"
+            ? Array.from({ length: 673 }, (_, i) => {
+                const time = now - (672 - i) * 900000;
+                  const dayIndex = i / 96;
+                  const base = id === "sensor.greenhouse_ground" ? 12 : 16.5;
+                  const daylight = Math.sin((dayIndex % 1) * Math.PI * 2 - Math.PI * 0.45);
+                  const dayVariation = 1.8 * Math.sin(dayIndex * 0.9) + 0.8 * Math.sin(dayIndex * 2.3);
+                  const shortTerm = 0.7 * Math.sin(i / 14);
+                  const value = base + daylight * (id === "sensor.greenhouse_ground" ? 3.2 : 5.2) + dayVariation + shortTerm;
+                return { s: value.toFixed(1), lu: time / 1000 };
+              })
+            : Array.from({ length: 97 }, (_, i) => {
+                const time = now - (96 - i) * 900000;
+                const value = Number(states[id].state) + (swing[id] || 0) * (wave(time) - wave(now));
+                return { s: value.toFixed(1), lu: time / 1000 };
+              }),
+        ])),
+      };
+
+      const set = (selector, config) => {
+        const card = document.querySelector(selector);
+        card.setConfig(config);
+        card.hass = hass;
+      };
+      set("greenhouse-card", {
+        title: "Greenhouse Temperature",
+        ceiling_entity: "sensor.greenhouse_ceiling",
+        ground_entity: "sensor.greenhouse_ground",
+        outside_entity: "sensor.station_temperature",
+        barn_entity: "sensor.barn_temperature",
+        sensors: [
+          { name: "Outside", entity: "sensor.station_temperature" },
+          { name: "Greenhouse ground", entity: "sensor.greenhouse_ground" },
+          { name: "Greenhouse ceiling", entity: "sensor.greenhouse_ceiling" },
+          { name: "Barn", entity: "sensor.barn_temperature" },
+        ],
+      });
+    });
+  </script>
+</body>
+</html>
