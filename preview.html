@@ -9,17 +9,13 @@
     p, main { max-width:520px; margin:0 auto 10px; }
     p { color:#a5a5a5; }
     main { display:grid; grid-template-columns:minmax(0, 520px); gap:8px; }
-    greenhouse-card { display:block; height:430px; }
   </style>
   <script src="climate-cards.js" defer></script>
 </head>
 <body>
   <p>Sample dashboard with mock data, not connected to Home Assistant</p>
   <main>
-    <greenhouse-card></greenhouse-card>
-    <climate-card id="barn"></climate-card>
-    <climate-card id="station"></climate-card>
-    <climate-card id="greenhouse"></climate-card>
+    <climate-overview-card></climate-overview-card>
   </main>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
@@ -27,55 +23,25 @@
       const reading = (value, unit, minutesAgo) => ({ state: String(value), attributes: { unit_of_measurement: unit }, last_updated: new Date(now - minutesAgo * 60000).toISOString() });
       const states = {
         "sensor.barn_temperature": reading("20.0", "°C", 1500),
-        "sensor.barn_humidity": reading("46.0", "%", 1500),
-        "sensor.barn_pm25": reading("0.0", "µg/m³", 1500),
-        "binary_sensor.barn_alert": { state: "on", attributes: {} },
         "sensor.station_temperature": reading("4.9", "°C", 1500),
-        "sensor.station_humidity": reading("78", "%", 1500),
-        "sensor.station_rain": reading("0", "mm", 1500),
         "sensor.greenhouse_ground": reading("14.4", "°C", 2),
         "sensor.greenhouse_ceiling": reading("18.6", "°C", 10),
-        "sensor.ikea_of_sweden_vindstyrka_temperature": reading("20.0", "°C", 2),
-        "sensor.ikea_of_sweden_vindstyrka_humidity": reading("46.0", "%", 2),
-        "sensor.ikea_of_sweden_vindstyrka_pm2_5": reading("4.0", "µg/m³", 2),
-        "sensor.temperature": reading("19.8", "°C", 2),
-        "binary_sensor.barn_climate_fresh": reading("on", "", 2),
-        "sensor.mayberryfarmvegetablegarden_temperature_2": reading("4.9", "°C", 3),
-        "sensor.mayberryfarmvegetablegarden_humidity_2": reading("78", "%", 3),
-        "sensor.mayberryfarmvegetablegarden_event_rain": reading("No rain", "", 3),
-        "binary_sensor.vegetable_garden_climate_fresh": reading("on", "", 3),
-        "sensor.greenhouse_temperate_low_sonoff": reading("14.4", "°C", 2),
-        "sensor.greenhouse_temperature_high_sonoff": reading("18.6", "°C", 10),
       };
-      // Invented daily temperature swing that ends at the current reading.
-      const swing = {
-        "sensor.barn_temperature": 2,
-        "sensor.station_temperature": 5,
-        "sensor.ikea_of_sweden_vindstyrka_temperature": 2,
-        "sensor.mayberryfarmvegetablegarden_temperature_2": 5,
-        "sensor.greenhouse_temperate_low_sonoff": 3,
-      };
-      const wave = (time) => Math.cos((new Date(time).getHours() + new Date(time).getMinutes() / 60 - 14) / 24 * 2 * Math.PI);
       const hass = {
         states,
         callWS: async ({ entity_ids: ids }) => Object.fromEntries(ids.map((id) => [
           id,
-          id === "sensor.greenhouse_ground" || id === "sensor.greenhouse_ceiling"
-            ? Array.from({ length: 673 }, (_, i) => {
-                const time = now - (672 - i) * 900000;
-                  const dayIndex = i / 96;
-                  const base = id === "sensor.greenhouse_ground" ? 12 : 16.5;
-                  const daylight = Math.sin((dayIndex % 1) * Math.PI * 2 - Math.PI * 0.45);
-                  const dayVariation = 1.8 * Math.sin(dayIndex * 0.9) + 0.8 * Math.sin(dayIndex * 2.3);
-                  const shortTerm = 0.7 * Math.sin(i / 14);
-                  const value = base + daylight * (id === "sensor.greenhouse_ground" ? 3.2 : 5.2) + dayVariation + shortTerm;
-                return { s: value.toFixed(1), lu: time / 1000 };
-              })
-            : Array.from({ length: 97 }, (_, i) => {
-                const time = now - (96 - i) * 900000;
-                const value = Number(states[id].state) + (swing[id] || 0) * (wave(time) - wave(now));
-                return { s: value.toFixed(1), lu: time / 1000 };
-              }),
+          Array.from({ length: 673 }, (_, i) => {
+            const time = now - (672 - i) * 900000;
+            const sample = (index) => {
+              const day = index / 96;
+              const daylight = Math.sin((day % 1) * Math.PI * 2 - Math.PI * 0.45);
+              return daylight * (id === "sensor.greenhouse_ground" ? 3.2 : 5.2)
+                + 1.8 * Math.sin(day * 0.9) + 0.8 * Math.sin(day * 2.3) + 0.7 * Math.sin(index / 14);
+            };
+            const value = Number(states[id].state) + sample(i) - sample(672);
+            return { s: value.toFixed(1), lu: time / 1000 };
+          }),
         ])),
       };
 
@@ -84,39 +50,14 @@
         card.setConfig(config);
         card.hass = hass;
       };
-      set("greenhouse-card", {
-        title: "Greenhouse Temperature",
-        ceiling_entity: "sensor.greenhouse_ceiling",
-        ground_entity: "sensor.greenhouse_ground",
-        outside_entity: "sensor.station_temperature",
-        barn_entity: "sensor.barn_temperature",
+      set("climate-overview-card", {
+        title: "Temperatures",
         sensors: [
-          { name: "Outside", entity: "sensor.station_temperature" },
+          { name: "Outside", entity: "sensor.station_temperature", history: false },
           { name: "Greenhouse ground", entity: "sensor.greenhouse_ground" },
           { name: "Greenhouse ceiling", entity: "sensor.greenhouse_ceiling" },
-          { name: "Barn", entity: "sensor.barn_temperature" },
+          { name: "Barn", entity: "sensor.barn_temperature", history: false },
         ],
-      });
-      set("#barn", {
-        name: "Barn",
-        temperature_entity: "sensor.ikea_of_sweden_vindstyrka_temperature",
-        secondary_temperature_entity: "sensor.temperature",
-        humidity_entity: "sensor.ikea_of_sweden_vindstyrka_humidity",
-        pm25_entity: "sensor.ikea_of_sweden_vindstyrka_pm2_5",
-        freshness_entity: "binary_sensor.barn_climate_fresh",
-      });
-      set("#station", {
-        name: "Weather Station",
-        temperature_entity: "sensor.mayberryfarmvegetablegarden_temperature_2",
-        humidity_entity: "sensor.mayberryfarmvegetablegarden_humidity_2",
-        rain_entity: "sensor.mayberryfarmvegetablegarden_event_rain",
-        freshness_entity: "binary_sensor.vegetable_garden_climate_fresh",
-      });
-      set("#greenhouse", {
-        name: "Greenhouse",
-        temperature_entity: "sensor.greenhouse_temperate_low_sonoff",
-        secondary_temperature_entity: "sensor.greenhouse_temperature_high_sonoff",
-        secondary_temperature_name: "Ceiling",
       });
     });
   </script>

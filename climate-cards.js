@@ -123,12 +123,15 @@
       return `<div class="header"><h2></h2><div class="note"></div></div><div class="rows"></div><div class="ends"><span id="low"></span><span id="high"></span></div>`;
     }
 
+    _bounds() {
+      return [Number.isFinite(this._config.min) ? this._config.min : 0, Number.isFinite(this._config.max) ? this._config.max : 35];
+    }
+
     _render() {
       const rows = this.shadowRoot.querySelector(".rows");
       const readings = this._config.sensors.map((sensor) => readTemp(this._hass, sensor.entity));
       const valid = readings.filter((value) => value !== null);
-      const low = Number.isFinite(this._config.min) ? this._config.min : 0;
-      const high = Number.isFinite(this._config.max) ? this._config.max : 35;
+      const [low, high] = this._bounds(valid);
       this._text("h2", this._config.title);
       this._text(".note", valid.length > 1 ? `${(Math.max(...valid) - Math.min(...valid)).toFixed(1)}° spread` : "");
       this._text("#low", `${low}°C`);
@@ -139,12 +142,244 @@
         }
         const row = rows.children[i];
         const value = readings[i];
-        const position = value === null ? 0 : (value - low) / (high - low) * 100;
+        const position = value === null ? 0 : Math.max(0, Math.min(100, (value - low) / (high - low) * 100));
         row.querySelector(".name").textContent = sensor.name;
         row.querySelector(".value").textContent = degrees(value);
         row.querySelector(".fill").style.cssText = `width:${position}%; background:${tempColor(value)}`;
         row.querySelector(".dot").style.cssText = `left:${position}%; background:${tempColor(value)}; display:${value === null ? "none" : "block"}`;
       });
+    }
+  }
+
+  class ClimateOverviewCard extends TemperatureScaleCard {
+    setConfig(config) {
+      if (!Array.isArray(config.sensors) || !config.sensors.length) throw new Error("sensors is required");
+      config.sensors.forEach((sensor) => {
+        if (!sensor || typeof sensor !== "object") throw new Error("Each sensor must have a name and entity");
+        requireStrings(sensor, ["name", "entity"]);
+        if (sensor.history !== undefined && typeof sensor.history !== "boolean") throw new Error("sensor history must be true or false");
+      });
+      for (const key of ["min", "max"]) {
+        if (config[key] !== undefined && !Number.isFinite(config[key])) throw new Error(`${key} must be a number`);
+      }
+      if (config.min !== undefined && config.max !== undefined && config.min >= config.max) throw new Error("min must be less than max");
+      this._request = (this._request || 0) + 1;
+      this._history = null;
+      this._historyError = false;
+      this._loading = false;
+      this._fetchedAt = 0;
+      this._units = {};
+      super.setConfig(config);
+    }
+
+    set hass(hass) {
+      if (this._config) {
+        for (const sensor of this._config.sensors) {
+          const unit = hass.states[sensor.entity]?.attributes?.unit_of_measurement;
+          if (unit === "°C" || unit === "°F") this._units[sensor.entity] = unit;
+        }
+      }
+      super.hass = hass;
+      if (this._config && this._historySensors().length && !this._loading && Date.now() - this._fetchedAt > 300000) this._load();
+    }
+
+    _historySensors() {
+      return this._config.sensors.filter((sensor) => sensor.history !== false);
+    }
+
+    _bounds(values) {
+      const min = this._config.min;
+      const max = this._config.max;
+      const low = min ?? (values.length ? Math.floor((Math.min(...values) - 2) / 5) * 5 : 0);
+      const high = max ?? (values.length ? Math.ceil((Math.max(...values) + 2) / 5) * 5 : 35);
+      return [min === undefined && low >= high ? high - 5 : low, max === undefined && high <= low ? low + 5 : high];
+    }
+
+    async _load() {
+      const request = this._request;
+      const end = Date.now();
+      const start = end - 7 * 86400000;
+      this._loading = true;
+      this._fetchedAt = end;
+      try {
+        const result = await this._hass.callWS({
+          type: "history/history_during_period",
+          start_time: new Date(start).toISOString(),
+          end_time: new Date(end).toISOString(),
+          entity_ids: [...new Set(this._historySensors().map((sensor) => sensor.entity))],
+          minimal_response: true,
+          no_attributes: true,
+          significant_changes_only: false,
+        });
+        if (request !== this._request) return;
+        this._history = { result, start, end };
+        this._historyError = false;
+      } catch (error) {
+        if (request !== this._request) return;
+        console.error("climate-overview-card: history request failed", error);
+        this._historyError = true;
+      }
+      this._loading = false;
+      this._draw();
+    }
+
+    _style() {
+      return `${super._style()}
+        .ends { display:grid; grid-template-columns:110.5px minmax(0, 1fr) 46.8px; gap:10px; margin:0 14px; padding-bottom:18px; }
+        .ends span { grid-area:1 / 2; }
+        .ends span:last-child { justify-self:end; }
+        .history { margin:0 14px 14px; padding:16px 16px 14px; border:1px solid var(--line); border-radius:12px; }
+        .history-header { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+        .history-title { font-size:14px; font-weight:500; }
+        .history-period { color:var(--muted); font-size:11px; }
+        .legend { display:flex; flex-wrap:wrap; gap:8px 18px; margin:12px 0 6px; }
+        .legend-item { display:flex; align-items:center; min-width:0; gap:6px; color:var(--muted); font-size:11px; }
+        .legend-dot { flex:none; width:8px; height:8px; border-radius:50%; }
+        .legend-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .legend-value { color:var(--primary-text-color, #212121); font-weight:500; }
+        .chart { position:relative; height:175px; margin-top:10px; }
+        .plot-row { display:flex; height:calc(100% - 23px); }
+        .y-axis { flex:none; width:35px; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-end; padding-right:8px; }
+        .chart svg { display:block; width:100%; min-width:0; height:100%; overflow:visible; }
+        .grid { stroke:var(--line); stroke-width:1; stroke-dasharray:3 5; vector-effect:non-scaling-stroke; }
+        .y-axis, .x-axis { color:var(--muted); font-size:10px; }
+        .x-axis { display:flex; justify-content:space-between; margin-left:35px; padding-top:7px; }
+        .message { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted); font-size:12px; text-align:center; }
+        [hidden] { display:none !important; }
+        @container (max-width: 340px) {
+          .row { grid-template-columns:minmax(0, 7em) minmax(0, 1fr) 3.4em; gap:6px; }
+          .ends { grid-template-columns:minmax(0, 91px) minmax(0, 1fr) 44.2px; gap:6px; }
+          .history { padding:14px 10px 12px; }
+        }
+      `;
+    }
+
+    _template() {
+      return `${super._template()}
+        <section class="history" aria-label="Temperature history">
+          <div class="history-header"><span class="history-title">Temperature history</span><span class="history-period">Last 7 days</span></div>
+          <div class="legend"></div>
+          <div class="chart"><div class="plot-row"><div class="y-axis"></div><svg viewBox="0 0 500 145" preserveAspectRatio="none" role="img" aria-label="Temperature history over the last 7 days"></svg></div><div class="x-axis"></div><div class="message"></div></div>
+        </section>`;
+    }
+
+    _render() {
+      super._render();
+      const sensors = this._historySensors();
+      const section = this.shadowRoot.querySelector(".history");
+      section.hidden = !sensors.length;
+      if (!sensors.length) return;
+
+      const colors = ["#54cfa7", "#63aee8", "#e7ae6a", "#b39ce5", "#e18193", "#8bbb68"];
+      const legend = this.shadowRoot.querySelector(".legend");
+      legend.replaceChildren();
+      sensors.forEach((sensor, i) => {
+        const item = document.createElement("div");
+        item.className = "legend-item";
+        const dot = document.createElement("span");
+        dot.className = "legend-dot";
+        dot.style.backgroundColor = colors[i % colors.length];
+        const name = document.createElement("span");
+        name.className = "legend-name";
+        name.textContent = sensor.name;
+        const value = document.createElement("span");
+        value.className = "legend-value";
+        value.textContent = degrees(readTemp(this._hass, sensor.entity));
+        item.append(dot, name, value);
+        legend.append(item);
+      });
+      this._renderHistory(sensors, colors);
+    }
+
+    _renderHistory(sensors, colors) {
+      const svg = this.shadowRoot.querySelector(".chart svg");
+      const message = this.shadowRoot.querySelector(".message");
+      const yAxis = this.shadowRoot.querySelector(".y-axis");
+      const xAxis = this.shadowRoot.querySelector(".x-axis");
+      yAxis.replaceChildren();
+      xAxis.replaceChildren();
+      if (!this._history || this._historyError) {
+        svg.innerHTML = "";
+        message.textContent = this._historyError ? "History unavailable" : "Loading history…";
+        return;
+      }
+      const { result, start, end } = this._history;
+      let minimum = Infinity;
+      let maximum = -Infinity;
+      const series = sensors.map((sensor) => {
+        const unit = this._units[sensor.entity];
+        const points = [];
+        let preceding = null;
+        for (const sample of result[sensor.entity] || []) {
+          const time = typeof sample.lu === "number" ? sample.lu * 1000 : NaN;
+          if (!Number.isFinite(time) || time > end) continue;
+          const raw = typeof sample.s === "string" && sample.s.trim() ? Number(sample.s) : NaN;
+          const value = Number.isFinite(raw) ? toCelsius(raw, unit) : null;
+          if (time < start) preceding = { time: start, value };
+          else points.push({ time, value });
+        }
+        if (preceding && (!points.length || points[0].time > start)) points.unshift(preceding);
+        for (const point of points) {
+          if (point.value === null) continue;
+          minimum = Math.min(minimum, point.value);
+          maximum = Math.max(maximum, point.value);
+        }
+        return points;
+      });
+      if (!Number.isFinite(minimum)) {
+        svg.innerHTML = "";
+        message.textContent = "No temperature history available";
+        return;
+      }
+      message.textContent = "";
+      const span = Math.max(2, maximum - minimum);
+      const step = Math.pow(10, Math.floor(Math.log10(span / 3)));
+      const tick = [1, 2, 5, 10].map((n) => n * step).find((n) => n >= span / 3);
+      const low = Math.floor((minimum - span * .08) / tick) * tick;
+      const high = Math.ceil((maximum + span * .08) / tick) * tick;
+      const left = 0, right = 500, top = 5, bottom = 140;
+      const x = (time) => left + (time - start) / (end - start) * (right - left);
+      const y = (value) => bottom - (value - low) / (high - low) * (bottom - top);
+      let markup = "";
+      for (let i = 0; i <= 3; i++) {
+        const value = low + (high - low) * i / 3;
+        const pos = y(value);
+        markup += `<line class="grid" x1="${left}" y1="${pos.toFixed(2)}" x2="${right}" y2="${pos.toFixed(2)}"/>`;
+        const label = document.createElement("span");
+        label.textContent = `${Number(value.toFixed(1))}°`;
+        yAxis.prepend(label);
+      }
+      const formatter = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+      for (let i = 0; i <= 3; i++) {
+        const time = start + (end - start) * i / 3;
+        const label = document.createElement("span");
+        label.textContent = i === 3 ? "Now" : formatter.format(new Date(time));
+        xAxis.append(label);
+      }
+      series.forEach((points, index) => {
+        const segments = [];
+        let segment = [];
+        for (const point of points) {
+          if (point.value === null) {
+            if (segment.length) segments.push(segment);
+            segment = [];
+            continue;
+          }
+          segment.push(point);
+        }
+        if (segment.length) {
+          segment.push({ time: end, value: segment[segment.length - 1].value });
+          segments.push(segment);
+        }
+        for (const part of segments) {
+          const path = part.map((point, i) => `${i ? "L" : "M"}${x(point.time).toFixed(2)} ${y(point.value).toFixed(2)}`).join(" ");
+          const color = colors[index % colors.length];
+          if (part.length > 1) markup += `<path d="${path} L${x(part[part.length - 1].time).toFixed(2)} ${bottom} L${x(part[0].time).toFixed(2)} ${bottom} Z" fill="${color}" opacity=".06"/>`;
+          if (part.length > 1) markup += `<path d="${path}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+          else markup += `<circle cx="${x(part[0].time).toFixed(2)}" cy="${y(part[0].value).toFixed(2)}" r="2" fill="${color}"/>`;
+        }
+      });
+      svg.innerHTML = markup;
     }
   }
 
@@ -511,6 +746,7 @@
 
   window.customCards = window.customCards || [];
   for (const [type, element, name] of [
+    ["climate-overview-card", ClimateOverviewCard, "Climate overview card"],
     ["temperature-scale-card", TemperatureScaleCard, "Temperature scale card"],
     ["greenhouse-card", GreenhouseCard, "Greenhouse card"],
     ["climate-card", ClimateCard, "Climate card"],

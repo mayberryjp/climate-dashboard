@@ -2,6 +2,7 @@
 
 A mock climate dashboard for Home Assistant. Open `preview.html` in a browser to see it with sample data.
 
+- `climate-overview-card`: configurable temperature scale and seven-day history for any site.
 - `greenhouse-card`: combined temperature scale and seven-day ceiling/ground temperature chart.
 - `temperature-scale-card`: several locations on one temperature scale.
 - `climate-card`: reusable site card with a 24-hour temperature trend and optional second temperature, humidity, PM2.5, rain, freshness and alert.
@@ -11,6 +12,43 @@ A mock climate dashboard for Home Assistant. Open `preview.html` in a browser to
 1. Copy `climate-cards.js` to `/config/www/` in Home Assistant.
 2. Go to **Settings → Dashboards → Resources** and add `/local/climate-cards.js` as a **JavaScript module**.
 3. Add each card as a **Manual** card. Replace the entity IDs with yours, from **Developer Tools → States**.
+
+### Climate overview
+
+Configure any number of temperature sensors, with names that suit your site. All sensors appear in the scale and the seven-day history by default; set `history: false` to exclude a sensor from the chart. The scale adjusts to current temperatures unless you set `min` and `max` in °C.
+
+```yaml
+type: custom:climate-overview-card
+title: Temperatures
+sensors:
+  - name: Outdoors
+    entity: sensor.YOUR_OUTDOOR_TEMPERATURE
+    history: false
+  - name: Room 1
+    entity: sensor.YOUR_FIRST_TEMPERATURE
+  - name: Room 2
+    entity: sensor.YOUR_SECOND_TEMPERATURE
+```
+
+For the farm, the same card can be configured as:
+
+```yaml
+type: custom:climate-overview-card
+title: Temperatures
+sensors:
+  - name: Outside
+    entity: sensor.mayberryfarmvegetablegarden_temperature_2
+    history: false
+  - name: Greenhouse ground
+    entity: sensor.greenhouse_temperate_low_sonoff
+  - name: Greenhouse ceiling
+    entity: sensor.greenhouse_temperature_high_sonoff
+  - name: Barn
+    entity: sensor.ikea_of_sweden_vindstyrka_temperature
+    history: false
+```
+
+### Other cards
 
 ```yaml
 type: custom:greenhouse-card
