@@ -360,7 +360,7 @@
 
     _entityIds() {
       const c = this._config;
-      return [c.temperature_entity, c.humidity_entity, c.pm25_entity, c.rain_entity, c.alert_entity].filter(Boolean);
+      return [c.temperature_entity, c.secondary_temperature_entity, c.humidity_entity, c.pm25_entity, c.rain_entity, c.freshness_entity, c.alert_entity].filter(Boolean);
     }
 
     async _load() {
@@ -404,17 +404,21 @@
         .stats { display:flex; flex-wrap:wrap; gap:4px 20px; padding:10px 14px 12px; border-top:1px solid var(--line); font-size:12px; }
         .stats span { color:var(--muted); margin-right:6px; }
         .alert { color:var(--error-color, #db4437); border:1px solid currentColor; border-radius:10px; padding:2px 9px; font-size:12px; }
+        .freshness { margin-right:6px; }
+        .freshness[data-state="on"] { color:var(--success-color, #5ed08b); }
+        .freshness[data-state="off"] { color:var(--warning-color, #ffb74d); }
         [hidden] { display:none !important; }
       `;
     }
 
     _template() {
       return `
-        <div class="header"><h2></h2><div><span class="alert" hidden></span> <span class="note"></span></div></div>
+        <div class="header"><h2></h2><div><span class="alert" hidden></span> <span class="freshness" hidden></span><span class="note"></span></div></div>
         <div class="main"><div class="temp"></div><div class="range"><div id="high"></div><div id="low"></div></div></div>
         <div class="spark"><svg viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true"></svg><div class="message"></div></div>
         <div class="axis"><span>24 h ago</span><span>Now</span></div>
         <div class="stats">
+          <div id="secondary-temperature-item"><span></span><b></b></div>
           <div id="humidity-item"><span>Humidity</span><b></b></div>
           <div id="pm25-item"><span>PM2.5</span><b></b></div>
           <div id="rain-item"><span>Rain</span><b></b></div>
@@ -428,11 +432,24 @@
       const current = readTemp(this._hass, config.temperature_entity);
       this._text("h2", config.name);
       this._text(".temp", current === null ? "—" : `${current.toFixed(1)} °C`);
-      this._text(".note", current === null ? "Unavailable" : age(reading.updated));
+      const freshnessEntity = config.freshness_entity && this._hass.states[config.freshness_entity];
+      const freshness = root.querySelector(".freshness");
+      freshness.hidden = !config.freshness_entity;
+      freshness.dataset.state = freshnessEntity?.state || "unknown";
+      freshness.textContent = freshnessEntity?.state === "on" ? "Fresh" : freshnessEntity?.state === "off" ? "Stale" : "Status unavailable";
+      this._text(".note", freshnessEntity ? age(freshnessEntity.last_updated) : current === null ? "Unavailable" : age(reading.updated));
 
       const alert = root.querySelector(".alert");
       alert.hidden = !config.alert_entity || this._hass.states[config.alert_entity]?.state !== "on";
       alert.textContent = config.alert_text || "Alert";
+
+      const secondary = root.querySelector("#secondary-temperature-item");
+      secondary.hidden = !config.secondary_temperature_entity;
+      if (config.secondary_temperature_entity) {
+        secondary.querySelector("span").textContent = config.secondary_temperature_name || "Other temperature";
+        const value = readTemp(this._hass, config.secondary_temperature_entity);
+        secondary.querySelector("b").textContent = value === null ? "—" : `${value.toFixed(1)} °C`;
+      }
 
       for (const key of ["humidity", "pm25", "rain"]) {
         const item = root.querySelector(`#${key}-item`);
@@ -440,7 +457,10 @@
         item.hidden = !entityId;
         if (!entityId) continue;
         const value = readValue(this._hass, entityId);
-        item.querySelector("b").textContent = value ? `${value.text}${value.unit === "%" ? "%" : ` ${value.unit}`}` : "—";
+        const state = this._hass.states[entityId];
+        const text = state?.state;
+        const categorical = key === "rain" && typeof text === "string" && text.trim() && !["unknown", "unavailable"].includes(text.toLowerCase());
+        item.querySelector("b").textContent = value ? `${value.text}${value.unit === "%" ? "%" : value.unit ? ` ${value.unit}` : ""}` : categorical ? text : "—";
       }
       this._renderHistory(current);
     }
